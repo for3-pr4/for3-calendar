@@ -42,6 +42,7 @@ label{display:block;font-size:.85rem;font-weight:700;margin-top:8px}input,select
 <label>เวลา<input type="time" name="time"></label>
 <label>สถานที่<input name="place"></label>
 <label>กลุ่มงาน<select name="group"></select></label>
+<label>ผู้บันทึก (ยศ ชื่อ-สกุล) *<input name="recorder" required maxlength="100"></label>
 <label>ผู้รับผิดชอบ<input name="owner"></label>
 <label>สถานะ<select name="status"><option>รอดำเนินการ</option><option>กำลังดำเนินการ</option><option>เสร็จสิ้น</option></select></label>
 <label>รายละเอียด<textarea name="note" rows="2"></textarea></label>
@@ -61,7 +62,7 @@ const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+Stri
 const today=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Bangkok'}).format(new Date());
 const th=(s,o)=>new Intl.DateTimeFormat('th-TH-u-ca-buddhist',o).format(new Date(s+'T12:00:00'));
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
-let data=[],user=null,unsub=null;
+let data=[],user=null,unsub=null,isAdmin=false;
 let sel=today(),view=new Date(sel.slice(0,7)+'-01T12:00:00'),editing=null;
 const fail=e=>alert('ดำเนินการไม่สำเร็จ ('+(e&&e.code||e)+') ตรวจสอบสิทธิ์หรืออินเทอร์เน็ต');
 const of=d=>data.filter(e=>e.date===d).sort((a,b)=>a.time.localeCompare(b.time));
@@ -76,12 +77,12 @@ function render(){
   h+=`<button class="day${d.getMonth()!==m?' other':''}${H[k]?' hol':''}${w%6===0?' we':''}${k===today()?' today':''}${k===sel?' sel':''}" data-d="${k}"><span class="n">${d.getDate()}</span>${H[k]?`<span class="hn">${H[k]}</span>`:''}${of(k).map(e=>`<span class="ev${done(e)}" style="${style(e)}">${esc(e.title)}</span>`).join('')}</button>`}
  $('cal').innerHTML=h;
  $('dayTitle').textContent=(sel===today()?'ภารกิจวันนี้ · ':'ภารกิจ · ')+th(sel,{weekday:'long',day:'numeric',month:'long',year:'numeric'})+(H[sel]?' · '+H[sel]:'');
- $('dayList').innerHTML=of(sel).map(e=>`<div class="item" style="border-color:${g(e)[1]}"><div><b class="${done(e)}">${e.time?esc(e.time)+' น. ':''}${esc(e.title)}</b><div>${[e.place,e.owner,e.note].filter(Boolean).map(esc).join(' · ')}</div><span class="tag" style="${style(e)}">${g(e)[0]}</span> <span class="tag">${esc(e.status)}</span></div><div><button data-e="${esc(e.id)}">แก้ไข</button></div></div>`).join('')||'<p class="small">ยังไม่มีภารกิจ</p>';
+ $('dayList').innerHTML=of(sel).map(e=>`<div class="item" style="border-color:${g(e)[1]}"><div><b class="${done(e)}">${e.time?esc(e.time)+' น. ':''}${esc(e.title)}</b><div>${[e.place,e.owner,e.note,e.recorder?'บันทึกโดย '+e.recorder:''].filter(Boolean).map(esc).join(' · ')}</div><span class="tag" style="${style(e)}">${g(e)[0]}</span> <span class="tag">${esc(e.status)}</span></div><div><button data-e="${esc(e.id)}">แก้ไข</button></div></div>`).join('')||'<p class="small">ยังไม่มีภารกิจ</p>';
  $('rows').innerHTML=data.filter(e=>e.date.startsWith(month)).sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time)).map(e=>`<tr><td>${th(e.date,{day:'numeric',month:'short',year:'2-digit'})}</td><td>${esc(e.time)}</td><td>${esc(e.title)}</td><td>${esc(e.place)}</td><td>${g(e)[0]}</td><td>${esc(e.owner)}</td><td>${esc(e.status)}</td></tr>`).join('')||'<tr><td colspan="7">ยังไม่มีภารกิจในเดือนนี้</td></tr>';
 }
-function open_(e){editing=e?e.id:null;form.reset();F.date.value=sel;if(e)for(const k of ['title','date','time','place','group','owner','status','note'])F[k].value=e[k]||'';$('del').style.visibility=e?'visible':'hidden';$('dlg').showModal()}
+function open_(e){editing=e?e.id:null;form.reset();F.date.value=sel;try{F.recorder.value=localStorage.getItem('for3-rec')||''}catch(_){}if(e)for(const k of ['title','date','time','place','group','owner','status','note','recorder'])F[k].value=e[k]||'';$('del').style.visibility=e&&isAdmin?'visible':'hidden';$('dlg').showModal()}
 F.group.innerHTML=Object.entries(G).map(([k,v])=>`<option value="${k}">${v[0]}</option>`).join('');
-form.onsubmit=ev=>{ev.preventDefault();const o=Object.fromEntries(new FormData(form));o.id=editing||Date.now()+'-'+Math.random().toString(36).slice(2,7);o.by=user.email;o.updated=Date.now();set(ref(db,'missions/'+o.id),o).catch(fail);sel=o.date;view=new Date(sel.slice(0,7)+'-01T12:00:00');$('dlg').close();render()};
+form.onsubmit=ev=>{ev.preventDefault();const o=Object.fromEntries(new FormData(form));o.id=editing||Date.now()+'-'+Math.random().toString(36).slice(2,7);o.by=user.email;o.updated=Date.now();try{localStorage.setItem('for3-rec',o.recorder)}catch(_){}set(ref(db,'missions/'+o.id),o).catch(fail);sel=o.date;view=new Date(sel.slice(0,7)+'-01T12:00:00');$('dlg').close();render()};
 $('del').onclick=()=>{if(confirm('ลบภารกิจนี้?')){remove(ref(db,'missions/'+editing)).catch(fail);$('dlg').close()}};
 $('cancel').onclick=()=>$('dlg').close();$('add').onclick=()=>open_();
 $('cal').onclick=e=>{const b=e.target.closest('[data-d]');if(b){sel=b.dataset.d;render()}};
@@ -91,7 +92,7 @@ $('now').onclick=()=>{sel=today();view=new Date(sel.slice(0,7)+'-01T12:00:00');r
 $('print').onclick=()=>print();
 function dl(name,text,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;a.click()}
 $('backup').onclick=()=>dl('for3-backup-'+today()+'.json',JSON.stringify(data),'application/json');
-$('file').onchange=async e=>{try{const a=JSON.parse(await e.target.files[0].text());if(!Array.isArray(a)||!a.every(x=>x.id&&x.title&&/^\d{4}-\d\d-\d\d$/.test(x.date)))throw 0;if(!a.every(x=>/^[\w-]+$/.test(x.id)))throw 0;await update(ref(db,'missions'),Object.fromEntries(a.map(x=>[x.id,{...x,time:x.time||''}])));alert('นำเข้าแล้ว '+a.length+' รายการ')}catch(_){alert('ไฟล์ไม่ถูกต้อง')}e.target.value=''};
+$('file').onchange=async e=>{try{const a=JSON.parse(await e.target.files[0].text());if(!Array.isArray(a)||!a.every(x=>x.id&&x.title&&/^\d{4}-\d\d-\d\d$/.test(x.date)))throw 0;if(!a.every(x=>/^[\w-]+$/.test(x.id)))throw 0;await update(ref(db,'missions'),Object.fromEntries(a.map(x=>[x.id,{...x,time:x.time||'',recorder:x.recorder||'นำเข้า'}])));alert('นำเข้าแล้ว '+a.length+' รายการ')}catch(_){alert('ไฟล์ไม่ถูกต้อง')}e.target.value=''};
 $('ics').onclick=()=>{if(!data.length)return alert('ยังไม่มีภารกิจ');const t=s=>String(s||'').replace(/[\\;,]/g,'\\$&').replace(/\r?\n/g,'\\n'),z=d=>d.toISOString().replace(/[-:]|\.\d{3}/g,'');
  const ev=data.map(e=>{let w;if(e.time){const s=new Date(e.date+'T'+e.time+':00+07:00');w=['DTSTART:'+z(s),'DTEND:'+z(new Date(+s+36e5))]}else w=['DTSTART;VALUE=DATE:'+e.date.replace(/-/g,'')];return['BEGIN:VEVENT','UID:'+e.id+'@for3','DTSTAMP:'+z(new Date()),...w,'SUMMARY:'+t(e.title),'LOCATION:'+t(e.place),'DESCRIPTION:'+t([g(e)[0],e.owner,e.note].filter(Boolean).join(' / ')),'END:VEVENT'].join('\r\n')});
  dl('for3-missions.ics',['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//FOR3//TH',...ev,'END:VCALENDAR'].join('\r\n'),'text/calendar')};
@@ -101,11 +102,14 @@ $('lf').onsubmit=async ev=>{ev.preventDefault();$('le').textContent='';try{await
 $('out').onclick=$('o2').onclick=()=>signOut(auth);
 $('cu').onclick=()=>navigator.clipboard&&navigator.clipboard.writeText($('uid').textContent);
 onAuthStateChanged(auth,async u=>{
- if(unsub){unsub();unsub=null}data=[];user=u;
+ if(unsub){unsub();unsub=null}data=[];user=u;isAdmin=false;clearTimeout(idle);
  if(!u){show('login');return}
  $('who').textContent=u.email;$('uid').textContent=u.uid;
  try{const m=await get(ref(db,'members/'+u.uid));if(m.val()!==true){show('denied');return}}catch(e){show('denied');return}
- show('app');
+ try{isAdmin=(await get(ref(db,'admins/'+u.uid))).val()===true}catch(_){isAdmin=false}
+ show('app');bump();
  unsub=onValue(ref(db,'missions'),s=>{data=Object.values(s.val()||{}).map(x=>({time:'',place:'',owner:'',note:'',group:'ad',status:'รอดำเนินการ',...x}));render()},()=>show('denied'));
 });
+let idle;function bump(){clearTimeout(idle);if(user)idle=setTimeout(()=>signOut(auth),15*60*1000)}
+['click','keydown','touchstart'].forEach(v=>addEventListener(v,bump,{passive:true}));
 </script></body></html>
